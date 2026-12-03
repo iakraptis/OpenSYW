@@ -14,6 +14,7 @@ namespace OpenRA.Mods.Syw.AssetInstaller
 		{
 			("bot-test", "kmulti1", new[] { ("testlib.lua", "maps/start-test/testlib.lua") }),
 			("ffa-spectate", "kmulti1", System.Array.Empty<(string, string)>()),
+			("pathing-test", "kmulti1", new[] { ("testlib.lua", "maps/start-test/testlib.lua") }),
 		};
 
 		public static void Export(InstallContext c)

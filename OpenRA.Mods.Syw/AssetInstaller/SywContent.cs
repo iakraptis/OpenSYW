@@ -18,7 +18,7 @@ namespace OpenRA.Mods.Syw.AssetInstaller
 		// Written last, so its presence means the install finished (mod.yaml lists it in RequiredContentFiles).
 		public const string ManifestFile = "install-manifest.txt";
 
-		// Our own test maps (bot-test, ffa-spectate); only developers need them.
+		// Our own test maps (bot-test, ffa-spectate, pathing-test); only developers need them.
 		public const string DeveloperStage = "maps";
 
 		public static string Folder => Path.Combine(Platform.SupportDir, "Content", "syw", Version);
