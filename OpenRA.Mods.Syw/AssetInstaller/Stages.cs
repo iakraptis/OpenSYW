@@ -18,7 +18,7 @@ namespace OpenRA.Mods.Syw.AssetInstaller
 			new("chrome", "Title screen, sidebar, main menu fire and mouse cursors", Chrome.Export),
 			new("objects", "Trees, Jangseung totems, brazier and flags from TREE.SPR (map objects)", MapObjects.Export),
 			new("audio", "Sound effects and voices from effect/ (silent placeholders skipped)", Audio.Export),
-			new("maps", "Our maps on converted original maps (bot-test, ffa-spectate); needs terrain", Maps.Export),
+			new("maps", "Our maps on converted original maps (bot-test, ffa-spectate, pathing-test); needs terrain", Maps.Export),
 		};
 
 		static void Copies(InstallContext c)
