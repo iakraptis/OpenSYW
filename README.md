@@ -43,11 +43,12 @@ Requirements:
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 - Your own copy of Seven Years War.
 
-The OpenRA engine is downloaded automatically by the first build. Since 2026-11-21 it is branch `jmods` of our fork
-[iakraptis/OpenRA](https://github.com/iakraptis/OpenRA), pinned in `mod.config` to commit `9f29d43`: upstream OpenRA
-`bleed` `4cc9a9f` (2026-11-17; upstream has made no release after `release-20250330`) plus one pathfinding change
-shared with OpenPW. It will move to a tag on the fork once the headless test mode and the agent bridge are published
-there.
+The OpenRA engine is downloaded automatically by the first build. It comes from our fork
+[iakraptis/OpenRA](https://github.com/iakraptis/OpenRA), pinned in `mod.config` to a commit of its `headless-rl` branch
+(`c544bb8` since 2026-12-03): upstream OpenRA `bleed` `4cc9a9f` (2026-11-17; upstream has made no release after
+`release-20250330`) plus changes shared with OpenPW, among them a pathfinding change and a fix for the camera drifting
+to the top-left corner at game start. It will move to a tag on the fork once the headless test mode and the agent
+bridge are published there.
 
 1. Build the mod once: `make.cmd` (Windows) or `make` (Linux / macOS).
 2. Start the game with `launch-game.cmd` or `launch-game.sh`. On first launch it asks for the original game folder and
@@ -59,7 +60,7 @@ The converter can also run from the command line, pointing it at the original ga
 - Linux / macOS: `./install-assets.sh ~/Games/SYWAR`
 
 Without a folder it looks for `SYWAR` next to this repository. Unlike the in-game installer it also builds our test
-maps (bot-test, ffa-spectate), which `run_tests.py` needs. Run it again after a change to the converter.
+maps (bot-test, ffa-spectate, pathing-test), which `run_tests.py` needs. Run it again after a change to the converter.
 
 Both write into the player content folder (`%APPDATA%\OpenRA\Content\syw1`, or `~/.config/openra/Content/syw/v1`);
 `install-manifest.txt` there lists every file written. Options:
@@ -84,9 +85,12 @@ The converter lives in `OpenRA.Mods.Syw/AssetInstaller`, the first-launch screen
 
 Checks:
 - `utility.cmd syw --check-yaml` (or `./utility.sh syw --check-yaml`) lints the rules, maps and chrome.
-- `python run_tests.py` builds the mod, runs the YAML check and plays every automated test map (`--only start-test,combat-test`
-  picks some, `--no-build --no-check` skips the first two steps). The test maps need the converted game assets; logs
-  and a summary go to `test-results/`.
+- `python run_tests.py` builds the mod, runs the YAML check and plays every automated test map headless (no window,
+  no frame-rate cap, several at once: the whole suite takes seconds) through the engine's shared runner
+  (`engine/tools/run_tests.py`). `--only start-test,combat-test` picks some, `--no-build --no-check` skips the first
+  two steps, `--windowed --only spell-test` shows one in a window; per-map settings are in `tests.json`. The test maps
+  need the converted game assets; logs and a summary go to `test-results/`. Headless runs don't draw anything, so
+  anything visual (the camera, effects, the interface) still needs a look in the game.
 
 Releases (Windows):
 - `powershell -ExecutionPolicy Bypass -File packaging\windows\package-windows.ps1 -Tag v0.1` builds the installer and

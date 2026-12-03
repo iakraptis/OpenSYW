@@ -1,55 +1,26 @@
-"""OpenSYW test suite runner: build, YAML check, then every automated test map in sequence.
+"""OpenSYW test suite: build, YAML check, then every automated test map, headless.
 
 Usage (from the repository root):
-  python run_tests.py                 # build + check-yaml + all maps
+  python run_tests.py                        # build + check-yaml + all maps, headless and in parallel
   python run_tests.py --only start-test,combat-test
   python run_tests.py --no-build --no-check
+  python run_tests.py --windowed --only spell-test   # watch one test in a window, at normal speed
 
-Each map is launched with Launch.Map=<map>. A map PASSES when its expected number of "... TEST PASS" lines has
-appeared (C# harness tests print to stdout, Lua tests to %APPDATA%/OpenRA/Logs/lua.log). It FAILS on a
-"TEST FAIL"/"FAIL:" line, an exception on stderr, a fatal Lua error, a new exception log, or a timeout.
-Logs and summary.md are written to test-results/. Run only at major milestones. The maps need the game assets
-generated from an original copy of Seven Years War.
-The suite (2026-09-28): start, build, combat, spell, naval-air, capture-victory and bot tests; they share
-testlib.lua and the SywTest Lua helpers (OpenRA.Mods.Syw/Tests/SywTestGlobal.cs).
+The maps are run by the engine's shared runner (engine/tools/run_tests.py): each test map is its own game with no
+window (Game.Platform=Null) and no frame-rate cap (Launch.Uncapped=true), several at once. A map passes or fails by
+the game's exit code, which testlib.lua sets through the engine's Lua Test API (Test.Pass/Test.Fail); a crash, fatal
+Lua error, desync or tick limit also fails it. Every option other than --no-build and --no-check is passed to that
+runner (--jobs, --seed, --repeat, --max-ticks...; see its usage). Per-map settings are in tests.json.
+Logs, replays and summary.md are written to test-results/<map>/ and test-results/. The maps need the game assets
+generated from an original copy of Seven Years War (bot-test and pathing-test are built by the asset installer).
+Headless runs don't exercise rendering, effects or sound: check those in the game.
 """
-import argparse
-import os
 import re
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 SDK = Path(__file__).resolve().parent
-ENGINE = SDK / 'engine'
-MAPS = SDK / 'mods' / 'syw' / 'maps'
-# Test maps the asset installer builds on converted original maps (bot-test), in the player content folder.
-CONTENT_MAPS = Path(os.environ.get('APPDATA', '')) / 'OpenRA' / 'Content' / 'syw' / 'v1' / 'maps'
-RESULTS = SDK / 'test-results'
-LOGS = Path(os.environ.get('APPDATA', '')) / 'OpenRA' / 'Logs'
-
-# Maps that are not automated tests.
-MANUAL = set()
-
-# Number of "TEST PASS" lines a map prints when everything passed (default 1).
-EXPECTED_PASSES = {}
-
-DEFAULT_TIMEOUT = 180  # seconds of wall time, including game start-up
-TIMEOUTS = {'bot-test': 900, 'naval-air-test': 300, 'combat-test': 300, 'start-test': 300, 'build-test': 300}
-
-FAIL_PATTERN = re.compile(r'TEST FAIL|FAIL:|Fatal Lua Error')
-
-
-def read(path: Path) -> str:
-    try:
-        return path.read_text(encoding='utf-8', errors='replace')
-    except OSError:
-        return ''
-
-
-def kill_openra():
-    subprocess.run(['taskkill', '/F', '/IM', 'OpenRA.exe'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def build():
@@ -73,81 +44,21 @@ def check_yaml():
     return not errors
 
 
-def run_map(name: str):
-    RESULTS.mkdir(exist_ok=True)
-    out_path, err_path = RESULTS / f'{name}-stdout.txt', RESULTS / f'{name}-stderr.txt'
-    lua_log = LOGS / 'lua.log'
-    lua_log.unlink(missing_ok=True)
-    started = time.time()
-    expected = EXPECTED_PASSES.get(name, 1)
-    timeout = TIMEOUTS.get(name, DEFAULT_TIMEOUT)
-
-    with open(out_path, 'w') as out, open(err_path, 'w') as err:
-        proc = subprocess.Popen([str(ENGINE / 'bin' / 'OpenRA.exe'), 'Game.Mod=syw', 'Engine.EngineDir=..',
-                                 'Engine.ModSearchPaths=../mods,./mods', f'Launch.Map={name}'],
-                                cwd=ENGINE, stdout=out, stderr=err)
-        verdict, detail = None, ''
-        while verdict is None:
-            time.sleep(1)
-            text = read(out_path) + '\n' + read(lua_log)
-            stderr = read(err_path)
-            crash_logs = [p for p in LOGS.glob('exception-*.log') if p.stat().st_mtime >= started]
-            fail = FAIL_PATTERN.search(text)
-            if 'Exception' in stderr:
-                verdict, detail = 'FAIL', next((l for l in stderr.splitlines() if 'Exception' in l), '')
-            elif fail:
-                verdict, detail = 'FAIL', next(l for l in text.splitlines() if FAIL_PATTERN.search(l))
-            elif crash_logs:
-                verdict, detail = 'FAIL', f'crash log {crash_logs[0].name}: ' + next(
-                    (l for l in read(crash_logs[0]).splitlines() if 'Exception' in l), '')
-            elif sum('TEST PASS' in l for l in text.splitlines()) >= expected:
-                verdict = 'PASS'
-            elif proc.poll() is not None:
-                verdict, detail = 'FAIL', f'game exited (code {proc.returncode}) before passing'
-            elif time.time() - started > timeout:
-                verdict, detail = 'FAIL', f'timeout after {timeout}s; last output: ' + (text.strip().splitlines() or [''])[-1]
-        proc.kill()
-        proc.wait()
-        # lua.log is only flushed when the game closes; re-check it for errors the live read missed.
-        late = read(lua_log)
-        if verdict == 'PASS' and FAIL_PATTERN.search(late):
-            verdict, detail = 'FAIL', next(l for l in late.splitlines() if FAIL_PATTERN.search(l))
-        elif verdict == 'FAIL' and 'Fatal Lua Error' in late and 'Lua' not in detail:
-            detail += ' | ' + next(l for l in late.splitlines() if 'Fatal Lua Error' in l)
-
-    (RESULTS / f'{name}-lua.txt').write_text(read(lua_log), encoding='utf-8')
-    return verdict, detail.strip()[:300], time.time() - started
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--only', help='comma-separated map names')
-    parser.add_argument('--no-build', action='store_true')
-    parser.add_argument('--no-check', action='store_true')
-    args = parser.parse_args()
-
-    kill_openra()
-    if not args.no_build and not build():
+    args = sys.argv[1:]
+    no_build, no_check = '--no-build' in args, '--no-check' in args
+    passed_on = [a for a in args if a not in ('--no-build', '--no-check')]
+    if '-h' in args or '--help' in args:
+        print(__doc__)
+    elif not no_build and not build():
         sys.exit('Build failed')
-    yaml_ok = True if args.no_check else check_yaml()
 
-    folders = [MAPS] + ([CONTENT_MAPS] if CONTENT_MAPS.is_dir() else [])
-    maps = args.only.split(',') if args.only else sorted({
-        p.name for folder in folders for p in folder.iterdir() if p.name.endswith('-test') and p.name not in MANUAL})
-    results = []
-    for name in maps:
-        print(f'{name:22} ...', end=' ', flush=True)
-        verdict, detail, seconds = run_map(name)
-        print(f'{verdict} ({seconds:.0f}s) {detail}', flush=True)
-        results.append((name, verdict, seconds, detail))
+    yaml_ok = True if no_check or '--help' in args or '-h' in args else check_yaml()
+    if not yaml_ok:
+        print('YAML check FAILED (the maps run anyway)', flush=True)
 
-    passed = sum(v == 'PASS' for _, v, _, _ in results)
-    lines = ['# Test suite results', '', f'YAML check: {"PASS" if yaml_ok else "FAIL"}', '',
-             f'{passed}/{len(results)} maps passed', '', '| Map | Result | Time | Detail |', '|---|---|---:|---|']
-    lines += [f'| {n} | {v} | {s:.0f}s | {d.replace("|", "/")} |' for n, v, s, d in results]
-    (RESULTS / 'summary.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    print(f'\n{passed}/{len(results)} passed, YAML check {"PASS" if yaml_ok else "FAIL"}; see {RESULTS / "summary.md"}')
-    sys.exit(0 if passed == len(results) and yaml_ok else 1)
+    r = subprocess.run([sys.executable, str(SDK / 'engine' / 'tools' / 'run_tests.py'), *passed_on], cwd=SDK)
+    sys.exit(r.returncode if yaml_ok else 1)
 
 
 if __name__ == '__main__':
