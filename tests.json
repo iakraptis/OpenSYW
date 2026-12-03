@@ -1,0 +1,5 @@
+{
+  "manual": [],
+  "max_ticks": {"bot-test": 31000},
+  "timeout_seconds": {"bot-test": 900}
+}
