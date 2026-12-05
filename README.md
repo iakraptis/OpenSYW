@@ -44,11 +44,10 @@ Requirements:
 - Your own copy of Seven Years War.
 
 The OpenRA engine is downloaded automatically by the first build. It comes from our fork
-[iakraptis/OpenRA](https://github.com/iakraptis/OpenRA), pinned in `mod.config` to a commit of its `headless-rl` branch
-(`c544bb8` since 2026-12-03): upstream OpenRA `bleed` `4cc9a9f` (2026-11-17; upstream has made no release after
-`release-20250330`) plus changes shared with OpenPW, among them a pathfinding change and a fix for the camera drifting
-to the top-left corner at game start. It will move to a tag on the fork once the headless test mode and the agent
-bridge are published there.
+[iakraptis/OpenRA](https://github.com/iakraptis/OpenRA), pinned in `mod.config` to one of its release tags
+(`jmods-YYYYMMDD`, never moved; `jmods-20261205` since 2026-12-05): upstream OpenRA `bleed` `4cc9a9f` (2026-11-17;
+upstream has made no release after `release-20250330`) plus changes shared with OpenPW, among them a pathfinding
+change, the headless test mode and a fix for the camera drifting to the top-left corner at game start.
 
 1. Build the mod once: `make.cmd` (Windows) or `make` (Linux / macOS).
 2. Start the game with `launch-game.cmd` or `launch-game.sh`. On first launch it asks for the original game folder and
