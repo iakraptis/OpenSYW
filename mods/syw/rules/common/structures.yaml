@@ -40,6 +40,15 @@
 	MustBeDestroyed:
 		RequiredForShortGame: true
 
+	# Placing it (BuildAtCellOrderGenerator) shows it see-through under the cursor, its footprint red over it where it
+	# can't go (after OpenPW). The footprint cells are sequences/common/mapeditor.yaml's overlay, RGBA (the chrome
+	# palette). The preview is the finished building: the construction overlays need the constructing condition.
+	ActorPreviewPlaceBuildingPreview:
+		PreviewAlpha: 0.6
+		FootprintUnderPreview: None
+		FootprintOverPreview: Invalid
+		Palette: chrome
+
 	# ^SpriteActor - buildings don't rotate, fixed single facing
 	BodyOrientation:
 		QuantizedFacings: 1
